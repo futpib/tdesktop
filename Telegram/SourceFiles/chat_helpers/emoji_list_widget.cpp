@@ -36,6 +36,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "mainwidget.h"
 #include "menu/menu_emoji_status.h"
 #include "settings/sections/settings_premium.h"
+#include "settings/sections/settings_stickers.h"
 #include "ui/boxes/confirm_box.h"
 #include "ui/controls/tabbed_search.h"
 #include "ui/effects/animations.h"
@@ -1595,7 +1596,7 @@ void EmojiListWidget::prepareExpanding() {
 }
 
 void EmojiListWidget::paintExpanding(
-		Painter &p,
+		QPainter &p,
 		QRect clip,
 		int finalBottom,
 		float64 geometryProgress,
@@ -1709,7 +1710,11 @@ object_ptr<TabbedSelector::InnerFooter> EmojiListWidget::createFooter() {
 		.paused = footerPaused,
 		.parent = this,
 		.st = &st(),
-		.features = { .stickersSettings = false },
+		.features = {
+			.stickersSettings = (_mode == Mode::Full)
+				&& !_onlyUnicodeEmoji
+				&& _features.stickersSettings,
+		},
 		.forceFirstFrame = (_mode == Mode::BackgroundEmoji),
 	});
 	_footer = result;
@@ -1717,6 +1722,15 @@ object_ptr<TabbedSelector::InnerFooter> EmojiListWidget::createFooter() {
 	_footer->setChosen(
 	) | rpl::on_next([=](uint64 setId) {
 		showSet(setId);
+	}, _footer->lifetime());
+
+	_footer->openSettingsRequests(
+	) | rpl::on_next([=] {
+		if (const auto window = _show->resolveWindow()) {
+			window->showSettings(Settings::EmojiPacksId());
+			Core::App().hideMediaView();
+			Window::ActivateWindow(window);
+		}
 	}, _footer->lifetime());
 
 	return result;
@@ -2169,7 +2183,7 @@ base::unique_qptr<Ui::PopupMenu> EmojiListWidget::fillSetContextMenu(
 }
 
 void EmojiListWidget::paintEvent(QPaintEvent *e) {
-	auto p = Painter(this);
+	auto p = QPainter(this);
 
 	const auto clip = e ? e->rect() : rect();
 
@@ -2236,7 +2250,7 @@ void EmojiListWidget::validateEmojiPaintContext(
 	}
 }
 
-void EmojiListWidget::paintSearchShortcuts(Painter &p, QRect clip) {
+void EmojiListWidget::paintSearchShortcuts(QPainter &p, QRect clip) {
 	if (!searchShortcutsShown()
 		|| clip.bottom() < searchShortcutsTop()
 		|| clip.top() >= searchShortcutsTop() + searchShortcutsHeight()) {
@@ -2267,7 +2281,8 @@ void EmojiListWidget::paintSearchShortcuts(Painter &p, QRect clip) {
 		}
 		p.setFont(font);
 		p.setPen(st().headerFg);
-		p.drawTextLeft(
+		Ui::DrawTextLeft(
+			p,
 			st().searchBackTextLeft,
 			back.y() + st().searchBackTextTop,
 			width(),
@@ -2328,7 +2343,8 @@ void EmojiListWidget::paintSearchShortcuts(Painter &p, QRect clip) {
 			: (rect.x() + st().searchPackTextPadding);
 		p.setFont(st::normalFont);
 		p.setPen(st().textFg);
-		p.drawTextLeft(
+		Ui::DrawTextLeft(
+			p,
 			titleLeft,
 			rect.y() + st().searchPackTextTop,
 			width(),
@@ -2344,7 +2360,8 @@ void EmojiListWidget::paintSearchShortcuts(Painter &p, QRect clip) {
 			+ st().searchPacksBottom;
 		p.setFont(st::emojiPanHeaderFont);
 		p.setPen(st().headerFg);
-		p.drawTextLeft(
+		Ui::DrawTextLeft(
+			p,
 			st().headerLeft - st().margin.left(),
 			top + st().searchResultsTextTop,
 			width(),
@@ -2353,7 +2370,7 @@ void EmojiListWidget::paintSearchShortcuts(Painter &p, QRect clip) {
 }
 
 void EmojiListWidget::paintSearchShortcutIcon(
-		Painter &p,
+		QPainter &p,
 		const CustomSet &set,
 		QRect rect) {
 	if (set.list.empty()) {
@@ -2392,7 +2409,7 @@ void EmojiListWidget::paintSearchShortcutIcon(
 }
 
 void EmojiListWidget::paint(
-		Painter &p,
+		QPainter &p,
 		ExpandingContext context,
 		QRect clip) {
 	validateEmojiPaintContext(context);
@@ -2688,7 +2705,7 @@ void EmojiListWidget::drawRecent(
 		if (locked) {
 			lockedPainted = custom->ready();
 
-			auto q = Painter(&_premiumMarkFrameCache);
+			auto q = QPainter(&_premiumMarkFrameCache);
 			_emojiPaintContext->position = QPoint();
 			custom->paint(q, *_emojiPaintContext);
 			q.end();
@@ -2889,6 +2906,8 @@ FileChosen EmojiListWidget::lookupChosen(
 		QSize(_customSingleSize, _customSingleSize)
 	) : QRect();
 
+	options.fromStickerSet = over
+		&& (_searchMode ? over->section > 0 : over->section >= _staticCount);
 	return {
 		.document = custom.document,
 		.options = options,
@@ -4009,7 +4028,7 @@ int EmojiListWidget::paintButtonGetWidth(
 	return emojiRight() - rect.x();
 }
 
-void EmojiListWidget::paintEmptySearchResults(Painter &p) {
+void EmojiListWidget::paintEmptySearchResults(QPainter &p) {
 	Inner::paintEmptySearchResults(
 		p,
 		st::emojiEmpty,
