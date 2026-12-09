@@ -47,7 +47,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "history/view/media/history_view_sticker.h"
 #include "history/view/reactions/history_view_reactions.h"
 #include "history/view/reactions/history_view_reactions_button.h"
-#include "history/view/reactions/history_view_reactions_selector.h"
+#include "history/view/reactions/history_view_reactions_selector_keyboard.h"
 #include "history/view/history_view_about_view.h"
 #include "history/view/history_view_about_view.h"
 #include "history/view/history_view_add_poll_option.h"
@@ -5478,7 +5478,7 @@ void ListWidget::mouseActionStart(
 		const auto validStartPoint = startDistance
 			< QApplication::startDragDistance();
 		StateRequest request;
-		request.flags = Ui::Text::StateRequest::Flag::LookupSymbol;
+		request.flags |= Ui::Text::StateRequest::Flag::LookupSymbol;
 		dragState = pressElement->textState(_pressState.point, request);
 		if (_trippleClickStartTime != 0
 			&& validStartPoint
@@ -5490,7 +5490,9 @@ void ListWidget::mouseActionStart(
 				pressElement->selectionFromStates(
 					_mouseTextAnchor,
 					dragState,
-					HistoryView::MouseTextSelectType(_mouseSelectType)));
+					HistoryView::MouseTextSelectType(
+						_mouseSelectType,
+						_mouseTextAnchor)));
 			_mouseAction = MouseAction::Selecting;
 			mouseActionUpdate();
 			_trippleClickStartTime = crl::now();
@@ -6010,7 +6012,9 @@ void ListWidget::mouseActionUpdate() {
 					view->selectionFromStates(
 						_mouseTextAnchor,
 						dragState,
-						HistoryView::MouseTextSelectType(_mouseSelectType)));
+						HistoryView::MouseTextSelectType(
+							_mouseSelectType,
+							_mouseTextAnchor)));
 				clearDragSelection();
 			} else if (_pressState.itemId) {
 				updateDragSelection();
@@ -6097,8 +6101,9 @@ std::unique_ptr<QMimeData> ListWidget::prepareDrag() {
 			mimeData->setUrls(urls);
 		}
 		if (forwardSelection) {
-			session().data().setMimeForwardIds(collectSelectedIds());
-			mimeData->setData(u"application/x-td-forward"_q, "1");
+			session().data().setMimeForwardIds(
+				mimeData.get(),
+				collectSelectedIds());
 		}
 		return mimeData;
 	} else if (pressedView) {
@@ -6146,16 +6151,21 @@ std::unique_ptr<QMimeData> ListWidget::prepareDrag() {
 			}
 		}
 
-		if (forwardIds.empty()
+		auto result = std::make_unique<QMimeData>();
+		const auto hasText = !uponSelected
+			&& (_mouseCursorState == CursorState::Date)
+			&& FillDragMimeWithMessageText(result.get(), exactItem);
+		if (!hasText
+			&& forwardIds.empty()
 			&& urls.isEmpty()
 			&& photoData.image.isNull()) {
 			return nullptr;
 		}
 
-		auto result = std::make_unique<QMimeData>();
 		if (!forwardIds.empty()) {
-			session().data().setMimeForwardIds(std::move(forwardIds));
-			result->setData(u"application/x-td-forward"_q, "1");
+			session().data().setMimeForwardIds(
+				result.get(),
+				std::move(forwardIds));
 		}
 		if (!urls.isEmpty()) {
 			result->setUrls(urls);

@@ -7,15 +7,12 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #pragma once
 
-#include <QtCore/QByteArray>
-#include <QtCore/QSize>
-#include <QtGui/QImage>
+namespace Settings::Builder {
+class SectionBuilder;
+} // namespace Settings::Builder
 
-namespace Ui {
+namespace Settings {
 
-[[nodiscard]] int SvgPreviewBytesLimit();
-[[nodiscard]] QImage RenderSvgPreview(
-	const QByteArray &bytes,
-	QSize maxSize);
+void BuildNotificationAccounts(Builder::SectionBuilder &builder);
 
-} // namespace Ui
+} // namespace Settings
