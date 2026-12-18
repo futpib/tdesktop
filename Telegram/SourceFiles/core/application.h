@@ -510,6 +510,7 @@ private:
 
 	crl::time _shouldLockAt = 0;
 	base::Timer _autoLockTimer;
+	base::Timer _resetSpoilerCacheTimer;
 
 	QList<QUrl> _urlsToOpen;
 	std::optional<QPointer<QWidget>> _startUrlActivated;
